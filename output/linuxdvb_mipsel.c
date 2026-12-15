@@ -1901,9 +1901,26 @@ static bool LinuxDvbVideoEventPending(int fd)
  */
 static bool LinuxDvbReadVideoEvent(bool *progressive, bool *values)
 {
+    /* Vu+ Ultimo 4K / Duo 4K SE with DD+ passthrough (OpenBH): no
+     * VIDEO_GET_EVENT. The patched OpenBH driver (patch_dvb_bcm7444_audio.py,
+     * "DD+ reconnect") redoes the audio routing when VIDEO_GET_EVENT reports
+     * the first picture after a DD+ routing: it stops and starts the decoders
+     * again, for live channels. Here the first picture comes right after the
+     * DD+ start restart and the audio fed from memory stayed silent (TrueHD
+     * or DTS transcoded to DD+, single-track native DD+ for seconds). The
+     * picture values then come from the driver's answers, see
+     * LinuxDvbAskVideoInfo(), sent with v_c. Read once: model and mode stay. */
+    static int eac3Box = -1;
     struct video_event evt;
     bool changed = false;
 
+    if (AUDIOTYPE_AC3_PLUS == currentAudioBypass)
+    {
+        if (eac3Box < 0)
+            eac3Box = LinuxDvbEac3NeedsRestart() ? 1 : 0;
+        if (eac3Box)
+            return false;
+    }
     if (ioctl(videofd, VIDEO_GET_EVENT, &evt) == -1)
     {
         /* the other thread has read it since the poll */
